@@ -1,7 +1,7 @@
 (defsystem "cl-stack-oauth2"
   :version "0.2.0"
   :description "OAuth2 + OIDC token flows for cl-stack-http (scopes, grants, PKCE, discovery, ID tokens)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("cl-stack-http"
                "http-protocol"
