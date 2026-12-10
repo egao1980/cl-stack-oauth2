@@ -38,4 +38,5 @@
                (:file "authorize-test")
                (:file "oidc-test"))
   :perform (test-op (o c)
-             (symbol-call :rove :run c)))
+             (unless (symbol-call :rove :run c)
+               (error "tests failed for ~A" (component-name c)))))
