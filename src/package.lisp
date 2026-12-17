@@ -92,4 +92,7 @@
    #:oidc-authorization-url
    #:oidc-client-credentials!
    #:make-oidc-auth
-   #:oauth2-error-cause))
+   #:oauth2-error-cause
+   #:oidc-jwks-error
+   #:jwks-cache-select
+   #:use-cached-keys))

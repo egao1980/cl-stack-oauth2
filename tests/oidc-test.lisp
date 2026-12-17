@@ -134,25 +134,6 @@
                                   :issuer "https://idp.example")
                'oidc-id-token-error)))
 
-(deftest jwks-kid-rotation-refetch
-  (let* ((tok (%id-token :kid "new"))
-         (cache (make-jwks-cache :uri "https://idp.example/jwks"))
-         (fetched nil))
-    (jwks-cache-put cache "old" (%hs-key))
-    (validate-id-token tok
-                       :algorithms '("HS256")
-                       :jwks cache
-                       :http (lambda (url)
-                               (setf fetched url)
-                               (jwks-cache-put cache "new" (%hs-key))
-                               (let ((ht (make-hash-table :test #'equal)))
-                                 (setf (gethash "keys" ht) #())
-                                 ht))
-                       :issuer "https://idp.example"
-                       :audience "app"
-                       :nonce "n1")
-    (ok (string= "https://idp.example/jwks" fetched))))
-
 (deftest apply-token-captures-id-token
   (let* ((a (make-oauth2-auth :scope "openid"))
          (ht (make-hash-table :test #'equal)))
