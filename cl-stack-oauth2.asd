@@ -1,5 +1,5 @@
 (defsystem "cl-stack-oauth2"
-  :version "0.2.0"
+  :version "0.3.0"
   :description "OAuth2 + OIDC token flows for cl-stack-http (scopes, grants, PKCE, discovery, ID tokens)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -9,13 +9,14 @@
                "encoding-protocol"
                "crypto-protocol"
                "secrets-protocol"
-               "json-protocol"
-               "cl-stack-jwt"
+               (:version "concurrency-protocol" "0.1.0")
+               (:version "json-protocol" "0.4.0")
+               (:version "cl-stack-jwt" "0.4.0")
                "quri")
   :properties
   (:cl-repo
-   (:ci (:with ("http-backend-dexador" "crypto-backend-ironclad" "json-backend-jzon")
-         :load-before-test ("http-backend-dexador" "crypto-backend-ironclad" "json-backend-jzon"))))
+   (:ci (:with ("http-backend-async" "event-backend-libuv" "crypto-backend-ironclad" "json-backend-jzon")
+         :load-before-test ("http-backend-async" "event-backend-libuv" "crypto-backend-ironclad" "json-backend-jzon"))))
   :serial t
   :pathname "src"
   :components ((:file "package")
@@ -29,14 +30,19 @@
   :in-order-to ((test-op (test-op "cl-stack-oauth2/tests"))))
 
 (defsystem "cl-stack-oauth2/tests"
-  :depends-on ("cl-stack-oauth2" "crypto-backend-ironclad" "json-backend-jzon" "rove")
+  :depends-on ("cl-stack-oauth2" "concurrency-protocol" "crypto-backend-ironclad" "json-backend-jzon" "rove")
   :pathname "tests"
   :serial t
   :components ((:file "package")
+               (:module "fixtures"
+                :components ((:static-file "id-token-parity.json")
+                             (:static-file "id-token-parity.py")))
+               (:file "fake-as")
                (:file "scope-test")
                (:file "auth-test")
                (:file "authorize-test")
-               (:file "oidc-test"))
+               (:file "oidc-test")
+               (:file "token-test"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))
