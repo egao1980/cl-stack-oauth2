@@ -1,0 +1,183 @@
+{
+ "generator": "authlib CodeIDToken",
+ "now": 1800000000,
+ "leeway": 60,
+ "issuer": "https://idp.example",
+ "client_id": "app",
+ "nonce": "n1",
+ "cases": [
+  {
+   "name": "ok",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "exp-in-leeway",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1799999970
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "expired",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1799999900
+   },
+   "expect": "exp"
+  },
+  {
+   "name": "no-exp",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990
+   },
+   "expect": "exp"
+  },
+  {
+   "name": "no-iat",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "exp": 1800003600
+   },
+   "expect": "iat"
+  },
+  {
+   "name": "no-sub",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "sub"
+  },
+  {
+   "name": "no-iss",
+   "claims": {
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "iss"
+  },
+  {
+   "name": "wrong-iss",
+   "claims": {
+    "iss": "https://other.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "iss"
+  },
+  {
+   "name": "wrong-aud",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "other",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "aud"
+  },
+  {
+   "name": "multi-aud-azp",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": [
+     "app",
+     "other"
+    ],
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600,
+    "azp": "app"
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "multi-aud-no-azp",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": [
+     "app",
+     "other"
+    ],
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "azp"
+  },
+  {
+   "name": "azp-other",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600,
+    "azp": "other"
+   },
+   "expect": "azp"
+  },
+  {
+   "name": "wrong-nonce",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n2",
+    "iat": 1799999990,
+    "exp": 1800003600
+   },
+   "expect": "nonce"
+  },
+  {
+   "name": "nbf-future",
+   "claims": {
+    "iss": "https://idp.example",
+    "aud": "app",
+    "sub": "user",
+    "nonce": "n1",
+    "iat": 1799999990,
+    "exp": 1800003600,
+    "nbf": 1800000600
+   },
+   "expect": "nbf"
+  }
+ ]
+}

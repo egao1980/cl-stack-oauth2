@@ -4,15 +4,18 @@
   (%b64url-octets (secrets-protocol:random-bytes nbytes)))
 
 (defun oauth2-authorization-uri (auth &key scope state
-                                        (pkce nil pkce-p)
+                                        (pkce t)
                                         code-challenge code-challenge-method
                                         response-type
                                         extra-params)
   "Build authorization endpoint URI (RFC 6749 §4.1.1 + PKCE).
 
    SCOPE defaults to AUTH's requested scope (string|list).
-   STATE defaults to AUTH's state or a fresh random value (stored on AUTH).
-   PKCE: pass MAKE-PKCE result, or T to generate; stores :code-verifier on AUTH.
+   STATE defaults to a fresh random value per call; it is stored on AUTH for
+   OAUTH2-EXCHANGE-CODE! to check.
+   PKCE: T (default) generates a fresh S256 pair per call, a MAKE-PKCE result
+   uses it, NIL sends none. The verifier is stored on AUTH. Method `plain` is
+   refused (RFC 9700 2.1.1).
    Returns URI string."
   (let* ((base (or (oauth2-authorize-url auth)
                    (error 'oauth2-error :message "oauth2-auth :authorize-url required")))
@@ -21,14 +24,14 @@
          (redirect (or (oauth2-redirect-uri auth)
                        (error 'oauth2-error :message "authorize needs :redirect-uri")))
          (scope (normalize-scope (or scope (oauth2-scope auth))))
-         (state (or state (oauth2-state auth) (%random-state)))
+         (state (or state (%random-state)))
          (pkce (cond
-                 (pkce-p (if (eq pkce t) (make-pkce) pkce))
-                 ((oauth2-code-verifier auth)
-                  (make-pkce :verifier (oauth2-code-verifier auth)))
-                 (t nil)))
+                 (code-challenge nil)
+                 ((eq pkce t) (make-pkce))
+                 (t pkce)))
          (challenge (or code-challenge (and pkce (pkce-challenge pkce))))
-         (method (or code-challenge-method (and pkce (pkce-method pkce))))
+         (method (or code-challenge-method (and pkce (pkce-method pkce))
+                     (and challenge "S256")))
          (params
            (append
             (list (cons "response_type" (or response-type "code"))
@@ -41,14 +44,18 @@
             (%resource-params (oauth2-resource auth))
             (when challenge
               (list (cons "code_challenge" challenge)
-                    (cons "code_challenge_method" (or method "S256"))))
+                    (cons "code_challenge_method" method)))
             (oauth2-extra-params auth)
             extra-params)))
-    (setf (oauth2-state auth) state)
-    (when pkce
-      (setf (oauth2-code-verifier auth) (pkce-verifier pkce)))
-    (when scope
-      (setf (oauth2-scope auth) scope))
+    (when (and challenge (not (string= method "S256")))
+      (error 'oauth2-error
+             :message (format nil "PKCE method ~S refused: use S256" method)))
+    (%with-auth-lock (auth)
+      (setf (oauth2-state auth) state)
+      (when pkce
+        (setf (oauth2-code-verifier auth) (pkce-verifier pkce)))
+      (when scope
+        (setf (oauth2-scope auth) scope)))
     (let ((uri (quri:uri base)))
       (setf (quri:uri-query-params uri)
             (append (quri:uri-query-params uri) params))

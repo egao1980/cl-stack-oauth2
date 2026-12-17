@@ -80,11 +80,51 @@
     (or (ignore-errors (http:response-json res))
         (http:response-text res))))
 
+(defun %loopback-host-p (host)
+  (and host
+       (member (string-downcase (string-trim "[]" host))
+               '("localhost" "127.0.0.1" "::1")
+               :test #'string=)))
+
+(defun %check-endpoint-url (url what issuer-loopback-http-p)
+  "URL must be https, or http on a loopback host when the issuer is one."
+  (when url
+    (let* ((uri (ignore-errors (quri:uri url)))
+           (scheme (and uri (quri:uri-scheme uri))))
+      (unless (or (equalp scheme "https")
+                  (and issuer-loopback-http-p
+                       (equalp scheme "http")
+                       (%loopback-host-p (quri:uri-host uri))))
+        (error 'oidc-error
+               :message (format nil "OIDC discovery ~A ~S is not https" what url))))))
+
+(defun %check-discovery (discovery issuer)
+  "OIDC Discovery 4.3: `issuer` equals the requested ISSUER exactly; endpoints https."
+  (let ((got (oidc-issuer discovery))
+        (want (string issuer)))
+    (unless (and (stringp got) (string= got want))
+      (error 'oidc-error
+             :message (format nil "OIDC discovery issuer ~S does not match ~S" got want)))
+    (let* ((uri (ignore-errors (quri:uri want)))
+           (loopback-http (and uri (equalp (quri:uri-scheme uri) "http")
+                               (%loopback-host-p (quri:uri-host uri)))))
+      (%check-endpoint-url want "issuer" loopback-http)
+      (%check-endpoint-url (oidc-authorization-endpoint discovery) "authorization_endpoint"
+                           loopback-http)
+      (%check-endpoint-url (oidc-token-endpoint discovery) "token_endpoint" loopback-http)
+      (%check-endpoint-url (oidc-jwks-uri discovery) "jwks_uri" loopback-http)
+      (%check-endpoint-url (oidc-userinfo-endpoint discovery) "userinfo_endpoint" loopback-http)
+      (%check-endpoint-url (oidc-end-session-endpoint discovery) "end_session_endpoint"
+                           loopback-http))
+    discovery))
+
 (defun fetch-oidc-discovery (issuer &key http)
-  "GET {issuer}/.well-known/openid-configuration. HTTP is (lambda (url) json-or-string)."
+  "GET {issuer}/.well-known/openid-configuration. HTTP is (lambda (url) json-or-string).
+   The document's `issuer` must equal ISSUER exactly (OIDC Discovery 4.3) and its
+   endpoints must be https (http only for a loopback issuer); else OIDC-ERROR."
   (let* ((url (oidc-discovery-url issuer))
          (body (funcall (or http #'%oidc-http-get) url)))
-    (parse-oidc-discovery body)))
+    (%check-discovery (parse-oidc-discovery body) issuer)))
 
 (defun apply-oidc-discovery! (auth discovery)
   "Copy authorization/token URLs from DISCOVERY onto AUTH."
@@ -187,9 +227,10 @@
       (t (intern s :keyword)))))
 
 (defun %alg-allowed-p (alg allowlist)
-  (let ((name (string-upcase (string alg))))
-    (member name allowlist
-            :test (lambda (a b) (string= a (string-upcase (string b)))))))
+  (and (stringp alg)
+       (not (string-equal alg "none"))
+       (member alg allowlist
+               :test (lambda (a b) (string-equal a (string b))))))
 
 (defun %as-string-list (value)
   (cond
@@ -210,72 +251,129 @@
       (cdr (assoc name claims :test #'equalp))))
 
 (defun %jwk-as-key (jwk)
-  "Return something cl-stack-jwt can verify with, or NIL."
+  "Return something cl-stack-jwt can verify with, or NIL.
+   A JWK JSON object cannot be imported yet (egao1980/crypto-protocol#37)."
   (cond
     ((null jwk) nil)
-    ((hash-table-p jwk) nil)
-    ((and (listp jwk) (consp (first jwk)) (stringp (car (first jwk))))
-     nil)
+    ((or (hash-table-p jwk)
+         (and (listp jwk) (consp (first jwk)) (stringp (car (first jwk)))))
+     (error 'oidc-id-token-error
+            :message (format nil "JWK (kty ~S) cannot be imported yet; pass :key, or a JWKS cache holding key objects"
+                             (%json-get jwk "kty"))))
     (t jwk)))
 
-(defun validate-id-token (token &key jwks issuer audience nonce
+(defun %claim-fail (claim fmt &rest args)
+  (error 'oidc-claim-error :claim claim :message (apply #'format nil fmt args)))
+
+(defun %require-claim (claims name &optional (type t))
+  (let ((v (%claim claims name)))
+    (unless (and v (typep v type))
+      (%claim-fail name "~A missing or not a ~(~A~)" name type))
+    v))
+
+(defun %jwt-decode (alg key token leeway now)
+  "Signature, alg, exp and nbf through cl-stack-jwt; its conditions become OIDC ones."
+  (handler-case
+      (cl-stack-jwt:decode (%jwt-algorithm alg) key token :leeway leeway :now now)
+    (cl-stack-jwt:jwt-claim-error (e)
+      (error 'oidc-claim-error
+             :claim (cl-stack-jwt:jwt-claim-error-claim e)
+             :cause e
+             :message (cl-stack-jwt:jwt-error-message e)))
+    (cl-stack-jwt:jwt-error (e)
+      (error 'oidc-id-token-error
+             :cause e
+             :message (format nil "ID token rejected: ~A" (cl-stack-jwt:jwt-error-message e))))))
+
+(defun %check-id-token-claims (claims &key issuer audience nonce leeway now check-times)
+  "OIDC Core 3.1.3.7: iss, aud, azp, nonce, and the required claims."
+  (%require-claim claims "iss" 'string)
+  (%require-claim claims "sub" 'string)
+  (%require-claim claims "exp" 'real)
+  (%require-claim claims "iat" 'real)
+  (unless (string= issuer (%claim claims "iss"))
+    (%claim-fail "iss" "iss ~S != ~S" (%claim claims "iss") issuer))
+  (let ((aud (%as-string-list (%claim claims "aud")))
+        (azp (%claim claims "azp")))
+    (unless aud
+      (%claim-fail "aud" "aud missing"))
+    (unless (%aud-matches-p audience aud)
+      (%claim-fail "aud" "aud ~S does not include ~S" aud audience))
+    (cond
+      (azp
+       (unless (and (stringp azp) (member azp (%as-string-list audience) :test #'string=))
+         (%claim-fail "azp" "azp ~S is not the client ~S" azp audience)))
+      ((rest aud)
+       (%claim-fail "azp" "several audiences and no azp"))))
+  (when nonce
+    (let ((got (%claim claims "nonce")))
+      (unless (and (stringp got)
+                   (secrets-protocol:constant-time-equal (encoding-protocol:encode got)
+                                                         (encoding-protocol:encode (string nonce))))
+        (%claim-fail "nonce" "nonce does not match the one sent"))))
+  (when check-times
+    (let ((exp (%claim claims "exp")))
+      (when (>= now (+ exp leeway))
+        (%claim-fail "exp" "expired at ~D (now ~D, leeway ~A)" exp now leeway))))
+  claims)
+
+(defun validate-id-token (token &key auth discovery jwks issuer audience nonce
                                   (algorithms '("RS256"))
                                   key
                                   http
                                   (verify t)
                                   (leeway 60)
                                   (now (cl-stack-jwt:unix-time)))
-  "Verify TOKEN (compact JWT) and check iss/aud/nonce/exp.
+  "Validate an ID token (OIDC Core 3.1.3.7) → (values claims-alist header-alist).
 
-   ALGORITHMS is an allowlist (default (\"RS256\")). JWKS is a JWKS-CACHE,
-   a JWKS JSON object, or a single key. KEY overrides JWKS lookup.
-   VERIFY NIL skips the signature (claim checks still run).
-   Returns (values claims-alist header-alist)."
-  (multiple-value-bind (claims header)
-      (cl-stack-jwt:inspect-token token)
-    (let* ((alg (%claim header "alg"))
-           (kid (%claim header "kid"))
-           (allow (or algorithms '("RS256"))))
-      (unless (%alg-allowed-p alg allow)
-        (error 'oidc-id-token-error
-               :message (format nil "ID token alg ~S not in allowlist ~S" alg allow)))
-      (when verify
-        (let ((key (or key (%jwk-as-key (%jwks-lookup jwks kid :http http)))))
-          (unless key
+   ISSUER (default: DISCOVERY's issuer) and AUDIENCE (default: AUTH's client-id)
+   are required. NONCE defaults to AUTH's stored nonce; when known it must match.
+   `iss`, `sub`, `aud`, `exp`, `iat` must be present; several audiences need `azp`.
+   ALGORITHMS is an allowlist (default (\"RS256\")). JWKS is a JWKS-CACHE, a JWKS
+   JSON object, or a single key; KEY overrides the lookup. Signature, `exp` and
+   `nbf` are checked by cl-stack-jwt with LEEWAY seconds at NOW (Unix seconds).
+   VERIFY NIL skips the signature and `nbf` (tests only); the other checks run.
+   Signals OIDC-CLAIM-ERROR for a claim, OIDC-ID-TOKEN-ERROR otherwise; a
+   cl-stack-jwt condition behind one is its OAUTH2-ERROR-CAUSE."
+  (let ((issuer (or issuer (and discovery (oidc-issuer discovery))))
+        (audience (or audience (and auth (oauth2-client-id auth))))
+        (nonce (or nonce (and auth (oauth2-nonce auth)))))
+    (unless issuer
+      (error 'oidc-id-token-error :message "validate-id-token needs :issuer (or :discovery)"))
+    (unless audience
+      (error 'oidc-id-token-error :message "validate-id-token needs :audience (or :auth with a client-id)"))
+    (multiple-value-bind (claims header)
+        (handler-case (cl-stack-jwt:inspect-token token)
+          (cl-stack-jwt:jwt-error (e)
             (error 'oidc-id-token-error
-                   :message (format nil "no verification key for kid ~S" kid)))
-          (setf (values claims header)
-                (cl-stack-jwt:decode (%jwt-algorithm alg) key token))))
-      (when issuer
-        (unless (string= (string issuer) (string (or (%claim claims "iss") "")))
-          (error 'oidc-claim-error
-                 :claim "iss"
-                 :message (format nil "iss ~S != ~S" (%claim claims "iss") issuer))))
-      (when audience
-        (unless (%aud-matches-p audience (%claim claims "aud"))
-          (error 'oidc-claim-error
-                 :claim "aud"
-                 :message (format nil "aud ~S does not include ~S"
-                                  (%claim claims "aud") audience))))
-      (when nonce
-        (unless (string= (string nonce) (string (or (%claim claims "nonce") "")))
-          (error 'oidc-claim-error
-                 :claim "nonce"
-                 :message (format nil "nonce ~S != ~S" (%claim claims "nonce") nonce))))
-      (let ((exp (%claim claims "exp")))
-        (when (and (numberp exp) (>= now (+ exp leeway)))
-          (error 'oidc-claim-error
-                 :claim "exp"
-                 :message (format nil "token expired at ~A" exp))))
-      (values claims header))))
+                   :cause e
+                   :message (format nil "ID token rejected: ~A" (cl-stack-jwt:jwt-error-message e)))))
+      (let* ((alg (%claim header "alg"))
+             (kid (%claim header "kid"))
+             (allow (or algorithms '("RS256"))))
+        (unless (%alg-allowed-p alg allow)
+          (error 'oidc-id-token-error
+                 :message (format nil "ID token alg ~S not in allowlist ~S" alg allow)))
+        (when verify
+          (let ((key (or key (%jwk-as-key (%jwks-lookup jwks kid :http http)))))
+            (unless key
+              (error 'oidc-id-token-error
+                     :message (format nil "no verification key for kid ~S" kid)))
+            (setf (values claims header) (%jwt-decode alg key token leeway now))))
+        (%check-id-token-claims claims :issuer (string issuer) :audience audience
+                                       :nonce nonce :leeway leeway :now now
+                                       :check-times (not verify))
+        (values claims header)))))
 
 (defun oidc-authorization-url (auth &key scope state
                                       (pkce t)
                                       nonce
                                       extra-params)
-  "Authorization URL with scope containing openid and a nonce parameter."
+  "Authorization URL with scope containing openid and a nonce parameter.
+   NONCE defaults to a fresh random value per call, stored on AUTH for
+   VALIDATE-ID-TOKEN :AUTH."
   (let* ((scope (merge-scopes "openid" (or scope (oauth2-scope auth))))
-         (nonce (or nonce (oauth2-nonce auth) (%random-state))))
+         (nonce (or nonce (%random-state))))
     (setf (oauth2-nonce auth) nonce)
     (oauth2-authorization-uri
      auth

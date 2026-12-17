@@ -2,7 +2,9 @@
 
 (define-condition oauth2-error (http-protocol-error)
   ((status :initarg :status :reader oauth2-error-status :initform nil)
-   (body :initarg :body :reader oauth2-error-body :initform nil))
+   (body :initarg :body :reader oauth2-error-body :initform nil)
+   (cause :initarg :cause :reader oauth2-error-cause :initform nil
+          :documentation "The condition this one translates (e.g. a cl-stack-jwt error), or NIL."))
   (:report (lambda (c s)
              (format s "OAuth2 error~@[ (HTTP ~A)~]: ~A"
                      (oauth2-error-status c)
@@ -48,7 +50,10 @@
    (get-token-fn :initarg :get-token-fn :accessor oauth2-get-token-fn :initform nil)
    (refresh-fn :initarg :refresh-fn :accessor oauth2-refresh-fn :initform nil)
    (leeway :initarg :leeway :accessor oauth2-leeway :initform 60
-           :documentation "Seconds before expires-at to treat token as expired."))
+           :documentation "Seconds before expires-at to treat token as expired.")
+   (lock :initform (concurrency-protocol:make-recursive-lock :name "oauth2-auth")
+         :reader %oauth2-lock
+         :documentation "Serialises token fetch / refresh and slot updates across threads."))
   (:documentation
    "OAuth2 credentials for cl-stack-http CLOS auth protocol.
     Pass as :AUTH to REQUEST / MAKE-SESSION. Auto-fetches, refreshes, retries 401.
@@ -56,6 +61,10 @@
     JWT create/verify → cl-stack-jwt."))
 
 (defun oauth2-auth-p (x) (typep x 'oauth2-auth))
+
+(defmacro %with-auth-lock ((auth) &body body)
+  `(concurrency-protocol:with-lock ((%oauth2-lock ,auth))
+     ,@body))
 
 (defun make-oauth2-auth (&rest keys
                          &key access-token refresh-token token-type expires-at expires-in

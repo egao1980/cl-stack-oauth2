@@ -91,4 +91,5 @@
    #:validate-id-token
    #:oidc-authorization-url
    #:oidc-client-credentials!
-   #:make-oidc-auth))
+   #:make-oidc-auth
+   #:oauth2-error-cause))
