@@ -1,5 +1,5 @@
 (defsystem "cl-stack-oauth2"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "OAuth2 + OIDC token flows for cl-stack-http (scopes, grants, PKCE, discovery, ID tokens)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -7,7 +7,7 @@
                "http-protocol"
                "alexandria"
                "encoding-protocol"
-               "crypto-protocol"
+               (:version "crypto-protocol" "0.11.0")
                "secrets-protocol"
                (:version "concurrency-protocol" "0.1.0")
                (:version "json-protocol" "0.4.0")
@@ -36,13 +36,17 @@
   :components ((:file "package")
                (:module "fixtures"
                 :components ((:static-file "id-token-parity.json")
-                             (:static-file "id-token-parity.py")))
+                             (:static-file "id-token-parity.py")
+                             (:static-file "jwks-nimbus.json")
+                             (:static-file "jwks-authlib.json")
+                             (:static-file "jwks-authlib.py")))
                (:file "fake-as")
                (:file "scope-test")
                (:file "auth-test")
                (:file "authorize-test")
                (:file "oidc-test")
+               (:file "jwks-test")
                (:file "token-test"))
   :perform (test-op (o c)
-             (unless (symbol-call :rove :run c)
-               (error "tests failed for ~A" (component-name c)))))
+                    (unless (symbol-call :rove :run c)
+                      (error "tests failed for ~A" (component-name c)))))

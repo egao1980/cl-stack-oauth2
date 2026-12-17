@@ -1,0 +1,188 @@
+{
+  "generator": "Nimbus JOSE+JWT 10.6, JDK 27.0.1.1",
+  "now": 1800000000,
+  "issuer": "https://idp.example",
+  "client_id": "app",
+  "nonce": "n1",
+  "jwks": {
+    "keys": [
+      {
+        "kty": "RSA",
+        "e": "AQAB",
+        "use": "sig",
+        "kid": "rsa-1",
+        "alg": "RS256",
+        "n": "pfX_RCPNLBUbImwd-oLxB2t6MPpOHII4zj5MdqYo2FIXY-gyDgopOSjdkvAnismVNOwbMiVsulNyb1r0rhXI5Rzo-86jdYywURpUaNYptqCkieWCldky11FtTOAfzCYZ461weetS4vje0hMpyQBoXzeWkmDfPbKN3tWTa-y1GWBk27b7yAkf-1dxxEavebLdWXjrsRkB68NqUQ6mUnVI6REPvDcyJKzF9cq8QsRygAxPFPIavUJSQdlA16rhVxYAXRtBFeGUDY7tiaPiTbqhl2mhSIBxYvogeQnt_gXmz_g7ptks6dSC0X9pJS-iwWEtf0Xjip8u99KbaDZG2-w2PQ"
+      },
+      {
+        "kty": "RSA",
+        "e": "AQAB",
+        "kid": "rsa-2",
+        "n": "0Yf5iVOwbnCDlFYF6w2KcQbYVazHlDoazOMV9w_Kz0-LSV8x1NjIjoIGw3TBwEyhF-gzAMF_8u09yzlOdxaK1E6wcVD893mR6M6gNrM6lAz-PJS5U7BqckAxnXi7SNmxWra0hzQSt2djQSnKLSA755LxZ_8xJ-xv_gqnu2f2jZcOfN9-4oqo5926kf24FF9Q7AZNNCTI_OY-feTivOktxFh37RndUWWiLpw6Vx5S9tM1Q55TpQeHuyTHRYUplOokuNIHexwOmoWCx2PG_V3-pf4ZaY8nh0Y49fgk7MPA0v_TZW6eogB_ucl7U9k_jB84wzx6OPgO51kJsIbZZ_bIrQ"
+      },
+      {
+        "kty": "RSA",
+        "e": "AQAB",
+        "use": "enc",
+        "kid": "rsa-enc",
+        "n": "jo9Oz9CNwY13-_aIDgMqdiT34dAWzMq-My8ydFECVXAr4fr20hRAPizsDafszAZo-u6NTsVLtKvH3-P3Qv5dyXkc2ZzzHnK_ZlCKWWpcrAth18_vq8xXxwC7jsWGWXy2QbGVKOf3P8tFQM7wP2ms1ZLK_hJfCUnTSvK89kG9JkrcJDdNKjflY8hMSeTK6s4UCw5GnpQrGdXckB4MsQBrKYcA7XG4M9MwKR0vrBxp7pu3uz88obc3xcwtKkaRauyp9_Ec0sZjxcwSJiiYXeYubFOzqzNFswNXAuxr7rXTdr__MZCNnx13beS3UArXe9ZMXm1FL0eBmy1-SSrbbB08dw"
+      },
+      {
+        "kty": "EC",
+        "use": "sig",
+        "crv": "P-256",
+        "kid": "ec-1",
+        "x": "U_Kn4H854Ig1R59RssMgPkzEyQo7MGiriLXTcQ6bxL0",
+        "y": "hw93-nZN6XNqGWYlrguwQlHye2PeU3Z7gnpKGJOj7Ko",
+        "alg": "ES256"
+      },
+      {
+        "kty": "EC",
+        "use": "sig",
+        "crv": "P-384",
+        "kid": "ec-384",
+        "x": "6HgDfb0jMExE8LXQ9Vkq99TECCrMIzeM5SldBQsgI4UpfLINA1x-GNenYmmY_Pin",
+        "y": "J_hi_gjKMANbwimhTa0NyP6osDHgQ6sqWqBMMJLxeuMS2fjyVJJc5yXe1H4k9Irr",
+        "alg": "ES384"
+      },
+      {
+        "kty": "OKP",
+        "use": "sig",
+        "crv": "Ed25519",
+        "kid": "ed-1",
+        "x": "AfVUQYDFvvR0AcM1R0l3IGSAI9lYijnoDGoPz74cq6I",
+        "alg": "EdDSA"
+      },
+      {
+        "kty": "OKP",
+        "use": "enc",
+        "crv": "X25519",
+        "kid": "x-1",
+        "x": "9dic0AzTLx18CFbW2F6Ps4wm5ox9hAS3NPpwCtl2Yk0"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "rs256-kid",
+      "note": "RS256, kid of an RSA key with alg RS256",
+      "token": "eyJraWQiOiJyc2EtMSIsImFsZyI6IlJTMjU2In0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.IDYXVGgm2JTieL21rQ9YzN5q94TedUPjZsgXpV8dBer3K8-5HDOx2LzCZKD7buYk9C1yEgnYBB1xsPxd0yy2sbTuMPF_-Y0YF_u9CP5HsYZwyiSGtXEmBJgN4cMHsNOX3cBfk_HLCe5BR_mgXnLBEvjcm51cmTMpuFhPJJW1ad3UGXQ37rKTyCyh65NrUQydegqZjwEmhPfqzQYvZqeAKqipPND389-SWhKyncP2fyVVgD7S6eKUiOYwRlY_fha0N6TIlKmRrq4C7m2k8JxA58sffDT7zWo9IcHtFCy2EbpqRCdgjksEvUGjIJJjI3fcqNdT9gmQIWHFHFQdPUDfbQ",
+      "selected": [
+        "rsa-1"
+      ],
+      "expect": "ok"
+    },
+    {
+      "name": "ps256-kid-no-alg",
+      "note": "PS256, kid of an RSA key without alg or use",
+      "token": "eyJraWQiOiJyc2EtMiIsImFsZyI6IlBTMjU2In0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.L7Yn9PPCRMo86KPekblVo48tijnf_3KIo9qpo0ou7tdvtMITdcsFsRiN9eJB7AAO0Z4olEEFUniUAV1iMefyJRjBTJ3NBDKf2eVN1onogVLc8EG6JZfq8iSkSMtbN7SrX2vXEtj3Hpl8FgfdqFus5AJEguD-VOdrB9ugyaOVeY_i9fzqo86LOjUCdIJF-JQyd5t3rv2e0kUhqNUmydwZ3HcKoM_bULQLF7OnbPtAa9P_OartHKpgftilC1YEQfwzx34qEGWWaZKauClp4UyBdVc7XAjeLf18PfiqvEI7bvhTfJ76nTjy_O7bLgXeWrdhz74Kv04xVgdvnDQsOfXuQw",
+      "selected": [
+        "rsa-2"
+      ],
+      "expect": "ok"
+    },
+    {
+      "name": "es256-kid",
+      "note": "ES256, P-256 key",
+      "token": "eyJraWQiOiJlYy0xIiwiYWxnIjoiRVMyNTYifQ.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.FhmEBrV_EpEryQMTQ0XBfo9QzqSv8h6H6TIHUxJ9GqR1vJ7yV1zeNRRCaqAukytSuN4SrHElCjR58NKKJGw4nA",
+      "selected": [
+        "ec-1"
+      ],
+      "expect": "ok"
+    },
+    {
+      "name": "eddsa-kid",
+      "note": "EdDSA, Ed25519 key",
+      "token": "eyJhbGciOiJFZERTQSIsImtpZCI6ImVkLTEifQ.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.Dk7CarfqqacVL4SZYWF_FAYRX-5Aw8EGazesI3GOkWC3LmGxsyNDqimdk5aMP8LxAc4XBHsebMWVXezqXEPcCA",
+      "selected": [
+        "ed-1"
+      ],
+      "expect": "ok"
+    },
+    {
+      "name": "rs256-no-kid",
+      "note": "no kid: every RSA signing key that allows RS256 is a candidate",
+      "token": "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.Sao5I37FsbeqkJKev7cJhAhPaJUJdik2tLvrpTAfyp--4GUXE_Y0scG1WGgOQ9X8r1OR9ZUL7rENkmhk1P7vErUfHeImRgzLlS0drz4iNHpy4-FIB4d3-OTZcZhg9kw-pnESAJkGbmgQIrxSCHCxiy5V70Xd-ni5-u4aysTN0qlQOue69NUDcEE3TXaGWL5YiWcnYFxt0eAjP67I9OhyzYdw9BKEXE5GxxcQaFPhXxaL86n7XiyeurW0UW55LFRLp8VcefolNnWgvYBuT9mI5PR2q2-2wTcOqkDaiYcBWVCWoxXpS-NDRsN78CBXkN7bfMR3RqNDplF6Z60tB1w1jA",
+      "selected": [
+        "rsa-1",
+        "rsa-2"
+      ],
+      "expect": "ok"
+    },
+    {
+      "name": "rs256-no-kid-other-key",
+      "note": "no kid, signed by the key without alg",
+      "token": "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.vBjyYtng2CSnT4h1uIBu4CFOZTyu79b-diHnwdshWQyvXkvelIk4y010luJmBSFRH6CWP0j43ZfBvzi7Qftu3fq00vT4Iz0QYW-nSsrUpwO2O2gW56qXEOhKN4IuDPxzuoU6IhJJvriOAAK9cqExzzEm6IDaI_YiuyCWOBQSHz8SzsMfbYk-AgGtTCyAZl7Mlq_tdx2FBnvKYSbbdTBJCQKICgEMixPMNO2M1hS8izlHwrE4gXL-QnW0YUuBVRKMAErdrkkK9k3SlXKsbR2_E1w2X4oGvfFV0sxMrmTMY8N4YO-MkQ9m3rnYMf7SQr-3KT_mO0_Z5bZex4ugidsT5g",
+      "selected": [
+        "rsa-1",
+        "rsa-2"
+      ],
+      "expect": "ok"
+    },
+    {
+      "name": "rs256-kid-of-ec-key",
+      "note": "kid names an EC key: kty does not fit RS256",
+      "token": "eyJraWQiOiJlYy0xIiwiYWxnIjoiUlMyNTYifQ.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.aq40T_Z6sI77tGE2qKb1gKbPKmoEzRYFkvqXNBG0wIzJxmNnzfJQRewWok2mdCIJtEbEIL3nUXDPTtrxVE0gGUTdTUiBwszHbeXdxMn1tuBat9RGSvHaQnbFMINb3bjEZx1wwvXjBtypQ5nEcmoU2orybGxoYBE2_JQnGZkheGQhyESC1lm0XNFo5Az5jmByVTv5zxFRCnwpsZVfMwLqVy5TnvLs5UiYyQWASzRhh7MD_mxUTLEFOMA6RQkQRIcIX6ymmOKu2N3d7VcFDPMtLVCu5_dai0BZdv8L_PlaX9xkKP5MXc7IcbO2l0y_0dJkYd8ue0Xlpo1Oc7xDNQL47Q",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "rs256-enc-key",
+      "note": "kid names a key with use enc",
+      "token": "eyJraWQiOiJyc2EtZW5jIiwiYWxnIjoiUlMyNTYifQ.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.dF7Lo2FVxbiXlvmq6lzrpDlmYh_m80HgTR8nNg7yGsRH_-FybWq5YrWr6bSHC7pgmcFMQumFGKCn6_oXdjLKBAW1F33ZgvUZ18Vy7jI00owpNFHV1OXPs5yCTJwnp7vgykfNuVRk8lPj_NsuoUDBvT3BfFLpTeU3b4QhirxgP6XCF9yq3Dut45Qf4nuv3J6dD9pABsqNJ2GP5nq91I-0e2OLsLi-2CPxIpNDNEG2QDtIo-haJUQz6U2sbUw1YN3PjQ6nF5bniHn5K9MEX7RB2yzS14qtpRRGXrRUu4en1-xG4fg0EKWiC3Cq7JfB_BI2s77V2NzZIo_X7PDIMqVuVA",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "ps256-key-alg-rs256",
+      "note": "the key's alg is RS256, the token's PS256",
+      "token": "eyJraWQiOiJyc2EtMSIsImFsZyI6IlBTMjU2In0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.d7K_vA9y2qronBkReL-Nu-OJg3h2OLLOPcYoWmRDKh8eMmWhl_XXrbQPtIxFR1p67XZ3asqE-qnb3SqjpU2F1buaGBDGcriJn-JXcr4l0t4XFvqZeGsygbPoDKpcAf-8BQ9V8MhZ3EPo194-iMRxaFl7928-hckfSttzDwTZwlSPYmJ5-qamPFG2ZoJyNMB9-HDa6wPHinTRoqg1AdSXWc4dfWFdBfK-4D28sx0_ZLKNmlEIY7hUorKKaZp0Ne_gZp1iR_NTOBPOdNO0AsqYIWCc878YCGAJ3ddcSBLgWCQ23GTF535HJdvazrVq6A0LMuS1LBjdYuPbkSaM8Gt0PA",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "es256-p384-key",
+      "note": "ES256 with the kid of a P-384 key",
+      "token": "eyJraWQiOiJlYy0zODQiLCJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.oUehKcvZvVSr71o2KiFvsBKt5WXEb2t7LTVYAnioKJdejB-p3fXcghWl9vapbgB0JuP5JkfsYuxzM62-G8ebuw",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "eddsa-x25519-key",
+      "note": "EdDSA with the kid of an X25519 key",
+      "token": "eyJhbGciOiJFZERTQSIsImtpZCI6IngtMSJ9.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.pSptLoPr7yDMIMxbqMDOqDGSLYca3mlnEP16U7vtGCPac_8fnIFfn_1xm5RaobGpb8O1OaNfBWvVje8Qrn9-AQ",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "eddsa-kid-of-ec-key",
+      "note": "EdDSA with the kid of an EC key",
+      "token": "eyJhbGciOiJFZERTQSIsImtpZCI6ImVjLTEifQ.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.t-ZDtfV76q5e_gHW43K6q3zqUTHnOuWVVnouu0CFFx-hptc0LwglVf-yymAbMdFiSflmaRAmoXupBsPLtHP_DQ",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "hs256-public-key-as-secret",
+      "note": "alg confusion: HS256 keyed with the RSA public key's DER",
+      "token": "eyJhbGciOiJIUzI1NiIsImtpZCI6InJzYS0xIn0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.ZwbU_C3SajOOt891_BjoyPhIcuSSCehqodle-yUPXLg",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "rs256-unknown-kid",
+      "note": "kid not in the set",
+      "token": "eyJraWQiOiJyc2EtOSIsImFsZyI6IlJTMjU2In0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.elfJ6Zbw_yNuJAghfCjDtRER8lR0NIDfN8o8VgVxB_STCHDrmEpZ_JXVwkg_uJ7vB2nm1KXBmefxCzK3rbHdSySPmi9hLnlL8wVXZmdsMhHCO48FfDKw_EGMelWM8g-e9NXzBwcqzOPWih10LIV2V4tCPHG2VGUjBPldH1mL09rczrCXMtHS3dda5DpGchI_4vKUp1LwQVpE43D1a0tWi5hMm3br3NwaqGsirkKu7n_THLH0shQw0Q92JaUikrXOBXEwzs74W0pn1oz6mdu8-6bVxW9v77lB0LW1BR_FBj6XEtK1lRKegBhc7TRbO1gzjtHO63X_hEKxvPAZtj-pTA",
+      "selected": [],
+      "expect": "reject"
+    },
+    {
+      "name": "rs256-wrong-signer",
+      "note": "kid rsa-1, signed by rsa-2",
+      "token": "eyJraWQiOiJyc2EtMSIsImFsZyI6IlJTMjU2In0.eyJpc3MiOiJodHRwczovL2lkcC5leGFtcGxlIiwiYXVkIjoiYXBwIiwic3ViIjoidXNlciIsIm5vbmNlIjoibjEiLCJpYXQiOjE3OTk5OTk5OTAsImV4cCI6MTgwMDAwMzYwMH0.kvGSbr5KztdRacbdisWNzBtDDbL467Tsw7YLdsydMd6u9vb6HMDcJW_ZlWBn4xUgef7vBbjvvQX6ey3NSTMZJ2nBJekdZvMqnkPoeHFsIhZhu4diSoPqO6wpaUA5ni03bdQSIxB6r7h6qCWZjvbHuyhOUUozpXJ6sArQzCI97qygVtnpGh6SVxQc7sQHbVat6O61JkSaPJ5iOBWZuo6FEmBvr4ebBUa6frSqAzHqJBDjtFhgp9IWmQqKb6fWjlB4RvMDvSbu8z5VFcLCF48xqN9-JRRLO9GFNQtv6uBm9-enAmPlh97ddWGi008kCh0qFkWNQcZwsGBSfRIi2sxfkA",
+      "selected": [
+        "rsa-1"
+      ],
+      "expect": "reject"
+    }
+  ]
+}

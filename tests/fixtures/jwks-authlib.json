@@ -1,0 +1,65 @@
+{
+ "generator": "authlib 1.9.12 jwt.decode, JsonWebKey.import_key_set",
+ "cases": [
+  {
+   "name": "rs256-kid",
+   "expect": "ok"
+  },
+  {
+   "name": "ps256-kid-no-alg",
+   "expect": "ok"
+  },
+  {
+   "name": "es256-kid",
+   "expect": "ok"
+  },
+  {
+   "name": "eddsa-kid",
+   "expect": "ok"
+  },
+  {
+   "name": "rs256-no-kid",
+   "expect": "reject"
+  },
+  {
+   "name": "rs256-no-kid-other-key",
+   "expect": "reject"
+  },
+  {
+   "name": "rs256-kid-of-ec-key",
+   "expect": "reject"
+  },
+  {
+   "name": "rs256-enc-key",
+   "expect": "reject"
+  },
+  {
+   "name": "ps256-key-alg-rs256",
+   "expect": "ok"
+  },
+  {
+   "name": "es256-p384-key",
+   "expect": "reject"
+  },
+  {
+   "name": "eddsa-x25519-key",
+   "expect": "reject"
+  },
+  {
+   "name": "eddsa-kid-of-ec-key",
+   "expect": "reject"
+  },
+  {
+   "name": "hs256-public-key-as-secret",
+   "expect": "reject"
+  },
+  {
+   "name": "rs256-unknown-kid",
+   "expect": "reject"
+  },
+  {
+   "name": "rs256-wrong-signer",
+   "expect": "reject"
+  }
+ ]
+}

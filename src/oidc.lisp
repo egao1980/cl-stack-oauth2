@@ -14,6 +14,11 @@
                      (or (oidc-error-claim c) "?")
                      (http-error-message c)))))
 
+(define-condition oidc-jwks-error (oidc-error) ()
+  (:documentation "A JWKS document could not be fetched, is not a JWKS, or is over a
+cap (MAX-BYTES, MAX-KEYS of its JWKS-CACHE). A failed refresh of a cache that
+still holds keys offers the USE-CACHED-KEYS restart."))
+
 (defclass oidc-discovery ()
   ((issuer :initarg :issuer :accessor oidc-issuer :initform nil)
    (authorization-endpoint :initarg :authorization-endpoint
@@ -136,83 +141,202 @@
 
 (defclass jwks-cache ()
   ((uri :initarg :uri :accessor jwks-cache-uri :initform nil)
-   (keys :initarg :keys :accessor jwks-cache-keys
-         :initform (make-hash-table :test #'equal))
-   (fetched-at :initarg :fetched-at :accessor jwks-cache-fetched-at :initform nil)))
+   (keys :accessor jwks-cache-keys
+         :initform (make-hash-table :test #'equal)
+         :documentation "kid → JWK, or a key object put with JWKS-CACHE-PUT.")
+   (entries :initform nil :accessor %jwks-entries
+            :documentation "(kid . JWK-or-key) in document order; kid may be NIL.")
+   (imported :initform (make-hash-table :test #'eq) :reader %jwks-imported
+             :documentation "JWK → its CRYPTO-PROTOCOL:PUBLIC-KEY, or :UNUSABLE.")
+   (fetched-at :initarg :fetched-at :accessor jwks-cache-fetched-at :initform nil)
+   (attempted-at :initform nil :accessor %jwks-attempted-at)
+   (max-age :initarg :max-age :initform 300 :reader %jwks-max-age)
+   (min-refresh :initarg :min-refresh :initform 30 :reader %jwks-min-refresh)
+   (max-keys :initarg :max-keys :initform 100 :reader %jwks-max-keys)
+   (max-bytes :initarg :max-bytes :initform 51200 :reader %jwks-max-bytes)
+   (lock :initform (concurrency-protocol:make-recursive-lock :name "jwks-cache")
+         :reader %jwks-lock)))
 
 (defun jwks-cache-p (x)
   (typep x 'jwks-cache))
 
-(defun make-jwks-cache (&key uri keys)
-  (let ((cache (make-instance 'jwks-cache :uri uri)))
+(defun make-jwks-cache (&key uri keys (max-age 300) (min-refresh 30) (max-keys 100)
+                          (max-bytes 51200))
+  "A JWKS cache for VALIDATE-ID-TOKEN.
+   URI: where the set is fetched (https, or http on a loopback host); fetched on
+   first use, again after MAX-AGE seconds, and when a token names an unknown kid,
+   at most once per MIN-REFRESH seconds. A fetched set replaces the cached one.
+   KEYS: a JWKS (JSON string or octets, hash-table, alist), one JWK, or a list of
+   JWKs, loaded now. A document over MAX-BYTES octets or with more than MAX-KEYS
+   keys signals OIDC-JWKS-ERROR (Nimbus' defaults: 50 KiB, 5 min)."
+  (check-type max-age (real 0))
+  (check-type min-refresh (real 0))
+  (check-type max-keys (integer 0))
+  (check-type max-bytes (integer 0))
+  (let ((cache (make-instance 'jwks-cache :uri uri :max-age max-age :min-refresh min-refresh
+                                          :max-keys max-keys :max-bytes max-bytes)))
     (when keys
       (jwks-cache-ingest cache keys))
     cache))
 
+(defun %jwks-put (cache kid item)
+  (let ((old (and kid (assoc kid (%jwks-entries cache) :test #'equal))))
+    (when kid
+      (setf (gethash kid (jwks-cache-keys cache)) item))
+    (if old
+        (setf (cdr old) item)
+        (setf (%jwks-entries cache)
+              (append (%jwks-entries cache) (list (cons kid item)))))
+    item))
+
 (defun jwks-cache-put (cache kid jwk)
-  (setf (gethash (string kid) (jwks-cache-keys cache)) jwk)
-  jwk)
+  "Put JWK (a JWK object, a CRYPTO-PROTOCOL public key, or HMAC octets / string)
+   under KID, replacing the key with that kid."
+  (concurrency-protocol:with-lock ((%jwks-lock cache))
+    (%jwks-put cache (and kid (string kid)) jwk)))
 
 (defun jwks-cache-get (cache kid)
-  (gethash (string kid) (jwks-cache-keys cache)))
+  (concurrency-protocol:with-lock ((%jwks-lock cache))
+    (gethash (string kid) (jwks-cache-keys cache))))
+
+(defun %jwks-fail (fmt &rest args)
+  (error 'oidc-jwks-error :message (apply #'format nil fmt args)))
+
+(defun %jwk-object-p (x)
+  "A JSON object as json-protocol decodes it: a hash-table or a string-keyed alist."
+  (or (hash-table-p x)
+      (and (consp x)
+           (every (lambda (e) (and (consp e) (stringp (car e)))) x))))
+
+(defun %octets-p (x)
+  (typep x '(vector (unsigned-byte 8))))
+
+(defun %jwks-key-list (cache source)
+  "The JWKs in SOURCE, within CACHE's caps."
+  (let ((max-bytes (%jwks-max-bytes cache))
+        (max-keys (%jwks-max-keys cache)))
+    (when (and (or (stringp source) (%octets-p source))
+               (> (length source) max-bytes))
+      (%jwks-fail "JWKS document is over ~D octets" max-bytes))
+    (let* ((obj (if (or (stringp source) (%octets-p source))
+                    (handler-case (%decode-json-source source)
+                      (error () (%jwks-fail "JWKS document is not JSON")))
+                    source))
+           (keys (cond
+                   ((and (%jwk-object-p obj) (%json-get obj "keys"))
+                    (%json-vec->list (%json-get obj "keys")))
+                   ((and (%jwk-object-p obj) (%json-get obj "kty"))
+                    (list obj))
+                   ((and (listp obj) (every #'%jwk-object-p obj))
+                    obj)
+                   (t (%jwks-fail "not a JWKS document")))))
+      (unless (listp keys)
+        (%jwks-fail "JWKS keys is not an array"))
+      (when (> (length keys) max-keys)
+        (%jwks-fail "JWKS has ~D keys, more than ~D" (length keys) max-keys))
+      keys)))
+
+(defun %jwks-load (cache keys &key replace)
+  "Put KEYS (JWK objects) into CACHE; REPLACE drops what it held. Lock held."
+  (when replace
+    (clrhash (jwks-cache-keys cache))
+    (clrhash (%jwks-imported cache))
+    (setf (%jwks-entries cache) nil))
+  (dolist (jwk keys cache)
+    (when (%jwk-object-p jwk)
+      (let ((kid (%json-get jwk "kid")))
+        (%jwks-put cache (and (stringp kid) kid) jwk)))))
 
 (defun jwks-cache-ingest (cache source)
-  "Load a JWKS object (hash/alist/string) or a list of JWKs into CACHE by kid."
-  (let* ((obj (if (or (stringp source) (hash-table-p source) (listp source))
-                  (if (and (listp source)
-                           (or (null source)
-                               (hash-table-p (first source))
-                               (and (consp (first source))
-                                    (not (stringp (car (first source)))))))
-                      source
-                      (%decode-json-source source))
-                  source))
-         (keys (cond
-                 ((hash-table-p obj)
-                  (%json-vec->list (%json-get obj "keys")))
-                 ((and (listp obj) (consp (first obj))
-                       (%json-get obj "keys"))
-                  (%json-vec->list (%json-get obj "keys")))
-                 ((listp obj) obj)
-                 (t nil))))
-    (dolist (jwk (or keys nil) cache)
-      (let ((kid (%json-get jwk "kid")))
-        (when kid
-          (jwks-cache-put cache kid jwk))))
-    (setf (jwks-cache-fetched-at cache) (get-universal-time))
+  "Load a JWKS (JSON string or octets, hash-table, alist), one JWK, or a list of
+   JWKs into CACHE, merged by kid. MAX-BYTES / MAX-KEYS → OIDC-JWKS-ERROR."
+  (let ((keys (%jwks-key-list cache source)))
+    (concurrency-protocol:with-lock ((%jwks-lock cache))
+      (%jwks-load cache keys))
     cache))
+
+(defun %check-jwks-url (url)
+  (let* ((uri (ignore-errors (quri:uri url)))
+         (scheme (and uri (quri:uri-scheme uri))))
+    (unless (or (equalp scheme "https")
+                (and (equalp scheme "http") (%loopback-host-p (quri:uri-host uri))))
+      (%jwks-fail "JWKS URI ~S is not https" url))))
+
+(defun %read-capped (stream max)
+  "Octets of STREAM; more than MAX → OIDC-JWKS-ERROR (stops reading there)."
+  (let ((buf (make-array (1+ max) :element-type '(unsigned-byte 8)))
+        (n 0))
+    (loop for end = (read-sequence buf stream :start n)
+          while (> end n)
+          do (setf n end)
+          until (= n (length buf)))
+    (when (> n max)
+      (%jwks-fail "JWKS document is over ~D octets" max))
+    (subseq buf 0 n)))
+
+(defun %jwks-http-get (url max-bytes)
+  (handler-case
+      (http:with-stream (res :get url)
+        (unless (http:response-ok-p res)
+          (error 'oidc-jwks-error
+                 :status (response-status res)
+                 :message (format nil "JWKS HTTP ~A for ~A" (response-status res) url)))
+        (%read-capped (http:body-stream res) max-bytes))
+    (oidc-error (e) (error e))
+    (error (e)
+      (error 'oidc-jwks-error :cause e
+                              :message (format nil "JWKS GET ~A failed: ~A" url (type-of e))))))
 
 (defun fetch-jwks (uri &key http cache)
-  "GET JWKS at URI into CACHE (created if omitted). Replaces kids from the document."
-  (let* ((cache (or cache (make-jwks-cache :uri uri)))
-         (body (funcall (or http #'%oidc-http-get) uri)))
-    (setf (jwks-cache-uri cache) (or (jwks-cache-uri cache) uri))
-    (jwks-cache-ingest cache body)
+  "GET the JWKS at URI into CACHE (made if omitted) → CACHE. The fetched set
+   replaces the cached one. URI must be https, or http on a loopback host. The
+   default GET goes through cl-stack-http and reads at most the cache's MAX-BYTES;
+   HTTP is (lambda (url) json-or-string) instead. A failed GET, a non-2xx status,
+   a document that is not a JWKS or is over a cap → OIDC-JWKS-ERROR."
+  (%check-jwks-url uri)
+  (let ((cache (or cache (make-jwks-cache :uri uri))))
+    (concurrency-protocol:with-lock ((%jwks-lock cache))
+      (setf (%jwks-attempted-at cache) (get-universal-time))
+      (let ((keys (%jwks-key-list cache
+                                  (if http
+                                      (funcall http uri)
+                                      (%jwks-http-get uri (%jwks-max-bytes cache))))))
+        (unless (jwks-cache-uri cache)
+          (setf (jwks-cache-uri cache) uri))
+        (%jwks-load cache keys :replace t)
+        (setf (jwks-cache-fetched-at cache) (get-universal-time))))
     cache))
 
-(defun %only-key (cache)
-  (let ((n (hash-table-count (jwks-cache-keys cache)))
-        (found nil))
-    (when (= n 1)
-      (maphash (lambda (k v)
-                 (declare (ignore k))
-                 (setf found v))
-               (jwks-cache-keys cache)))
-    found))
+(defun %jwks-refresh (cache http)
+  "Fetch CACHE's set again. Lock held. A failure while CACHE holds keys offers
+   USE-CACHED-KEYS."
+  (if (%jwks-entries cache)
+      (restart-case (fetch-jwks (jwks-cache-uri cache) :http http :cache cache)
+        (use-cached-keys ()
+          :report "Keep the cached JWKS keys."
+          cache))
+      (fetch-jwks (jwks-cache-uri cache) :http http :cache cache)))
 
-(defun %jwks-lookup (jwks kid &key http)
-  (cond
-    ((null jwks) nil)
-    ((jwks-cache-p jwks)
-     (or (and kid (jwks-cache-get jwks kid))
-         (and kid (jwks-cache-uri jwks) http
-              (progn
-                (fetch-jwks (jwks-cache-uri jwks) :http http :cache jwks)
-                (jwks-cache-get jwks kid)))
-         (and (null kid) (%only-key jwks))))
-    ((hash-table-p jwks)
-     (%jwks-lookup (jwks-cache-ingest (make-jwks-cache) jwks) kid :http http))
-    (t jwks)))
+(defun %jwks-keys-for (cache alg kid http)
+  "JWKS-CACHE-SELECT, fetching first when the set is missing or older than
+   MAX-AGE, and once more for an unknown KID; both at most every MIN-REFRESH."
+  (concurrency-protocol:with-lock ((%jwks-lock cache))
+    (flet ((may-fetch-p ()
+             (let ((tried (%jwks-attempted-at cache)))
+               (and (jwks-cache-uri cache)
+                    (or (null tried)
+                        (>= (- (get-universal-time) tried) (%jwks-min-refresh cache)))))))
+      (let ((fetched (jwks-cache-fetched-at cache)))
+        (when (and (may-fetch-p)
+                   (or (null fetched)
+                       (>= (- (get-universal-time) fetched) (%jwks-max-age cache))))
+          (%jwks-refresh cache http)))
+      (or (%jwks-select cache alg kid)
+          (when (and kid
+                     (not (nth-value 1 (gethash kid (jwks-cache-keys cache))))
+                     (may-fetch-p))
+            (%jwks-refresh cache http)
+            (%jwks-select cache alg kid))))))
 
 (defun %jwt-algorithm (alg)
   (let ((s (string-upcase (string alg))))
@@ -250,17 +374,82 @@
   (or (cdr (assoc name claims :test #'string=))
       (cdr (assoc name claims :test #'equalp))))
 
-(defun %jwk-as-key (jwk)
-  "Return something cl-stack-jwt can verify with, or NIL.
-   A JWK JSON object cannot be imported yet (egao1980/crypto-protocol#37)."
-  (cond
-    ((null jwk) nil)
-    ((or (hash-table-p jwk)
-         (and (listp jwk) (consp (first jwk)) (stringp (car (first jwk)))))
-     (error 'oidc-id-token-error
-            :message (format nil "JWK (kty ~S) cannot be imported yet; pass :key, or a JWKS cache holding key objects"
-                             (%json-get jwk "kty"))))
-    (t jwk)))
+(defparameter *jws-key-types*
+  ;; JWS alg → JWK kty, crv; CRYPTO-PROTOCOL key-algorithm, curve (RFC 7518 3.1, 8037)
+  '(("RS256" "RSA" nil :rsa nil)
+    ("PS256" "RSA" nil :rsa nil)
+    ("ES256" "EC" "P-256" :ec :p-256)
+    ("EdDSA" "OKP" "Ed25519" :ed25519 nil))
+  "Asymmetric JWS algorithms cl-stack-jwt verifies, with the key type each needs.")
+
+(defun %hmac-alg-p (alg)
+  (member alg '("HS256" "HS384" "HS512") :test #'equal))
+
+(defun %public-key-fits-p (key type)
+  (and (typep key 'crypto-protocol:public-key)
+       (eq (crypto-protocol:key-algorithm key) (fourth type))
+       (or (null (fifth type))
+           (eq (crypto-protocol:key-curve key) (fifth type)))))
+
+(defun %jwk-fits-p (jwk alg type)
+  "RFC 7517 4.2-4.4: kty (and crv) for ALG, use sig, key_ops verify, alg ALG;
+   absent members do not restrict."
+  (let ((use (%json-get jwk "use"))
+        (ops (%json-get jwk "key_ops"))
+        (key-alg (%json-get jwk "alg")))
+    (and (equal (%json-get jwk "kty") (second type))
+         (or (null (third type)) (equal (%json-get jwk "crv") (third type)))
+         (or (null use) (equal use "sig"))
+         (or (null ops)
+             (let ((ops (%json-vec->list ops)))
+               (and (listp ops) (member "verify" ops :test #'equal))))
+         (or (null key-alg) (equal key-alg alg)))))
+
+(defun %import-jwk (jwk cache)
+  "CRYPTO-PROTOCOL:JWK-PUBLIC-KEY of JWK, or NIL when it does not import
+   (unsupported or malformed); remembered in CACHE."
+  (flet ((import-key ()
+           (handler-case (crypto-protocol:jwk-public-key jwk)
+             (crypto-protocol:crypto-error () :unusable))))
+    (let ((key (if cache
+                   (or (gethash jwk (%jwks-imported cache))
+                       (setf (gethash jwk (%jwks-imported cache)) (import-key)))
+                   (import-key))))
+      (and (not (eq key :unusable)) key))))
+
+(defun %verification-key (item alg &optional cache)
+  "The key in ITEM that may verify a JWS with ALG, or NIL. HMAC algorithms take
+   octets or a string only, never a JWK; the others a public key or a JWK of
+   their key type (*JWS-KEY-TYPES*)."
+  (let ((type (assoc alg *jws-key-types* :test #'equal)))
+    (cond
+      ((%hmac-alg-p alg)
+       (and (or (stringp item) (%octets-p item)) item))
+      ((null type) nil)
+      ((typep item 'crypto-protocol:public-key)
+       (and (%public-key-fits-p item type) item))
+      ((%jwk-object-p item)
+       (and (%jwk-fits-p item alg type)
+            (let ((key (%import-jwk item cache)))
+              (and key (%public-key-fits-p key type) key))))
+      (t nil))))
+
+(defun jwks-cache-select (cache alg &key kid)
+  "Keys in CACHE that may verify a JWS with ALG (\"RS256\", \"PS256\", \"ES256\",
+   \"EdDSA\", \"HS256\" ...) → list of (kid . key), in document order. With KID only
+   keys with that kid; without, every key that fits (as Nimbus' JWKMatcher). A
+   JWK fits when its kty (and crv) is ALG's, `use` is absent or \"sig\", `key_ops`
+   absent or with \"verify\", `alg` absent or ALG, and it imports with
+   CRYPTO-PROTOCOL:JWK-PUBLIC-KEY (others are skipped). HMAC algorithms take only
+   octets or strings put with JWKS-CACHE-PUT, never a JWK. Does not fetch."
+  (concurrency-protocol:with-lock ((%jwks-lock cache))
+    (%jwks-select cache alg kid)))
+
+(defun %jwks-select (cache alg kid)
+  (loop for (k . item) in (%jwks-entries cache)
+        for key = (and (or (null kid) (equal k kid))
+                       (%verification-key item alg cache))
+        when key collect (cons k key)))
 
 (defun %claim-fail (claim fmt &rest args)
   (error 'oidc-claim-error :claim claim :message (apply #'format nil fmt args)))
@@ -284,6 +473,32 @@
       (error 'oidc-id-token-error
              :cause e
              :message (format nil "ID token rejected: ~A" (cl-stack-jwt:jwt-error-message e))))))
+
+(defun %verification-keys (alg kid key jwks http)
+  "(kid . key) candidates for ALG: KEY when given, else from JWKS."
+  (cond
+    (key
+     (let ((fit (%verification-key key alg)))
+       (cond (fit (list (cons kid fit)))
+             ((or (stringp key) (%octets-p key) (%jwk-object-p key)
+                  (typep key 'crypto-protocol:public-key))
+              nil)
+             ;; another key object: cl-stack-jwt and crypto-protocol check it
+             (t (list (cons kid key))))))
+    ((null jwks) nil)
+    ((jwks-cache-p jwks) (%jwks-keys-for jwks alg kid http))
+    ((or (%octets-p jwks) (typep jwks 'crypto-protocol:public-key))
+     (let ((fit (%verification-key jwks alg)))
+       (and fit (list (cons kid fit)))))
+    (t (%jwks-select (make-jwks-cache :keys jwks) alg kid))))
+
+(defun %jwt-decode-any (alg keys token leeway now)
+  "%JWT-DECODE with the first of KEYS whose signature holds."
+  (let ((last nil))
+    (dolist (k keys (error last))
+      (handler-case (return (%jwt-decode alg (cdr k) token leeway now))
+        (oidc-claim-error (e) (error e))
+        (oidc-id-token-error (e) (setf last e))))))
 
 (defun %check-id-token-claims (claims &key issuer audience nonce leeway now check-times)
   "OIDC Core 3.1.3.7: iss, aud, azp, nonce, and the required claims."
@@ -329,12 +544,15 @@
    ISSUER (default: DISCOVERY's issuer) and AUDIENCE (default: AUTH's client-id)
    are required. NONCE defaults to AUTH's stored nonce; when known it must match.
    `iss`, `sub`, `aud`, `exp`, `iat` must be present; several audiences need `azp`.
-   ALGORITHMS is an allowlist (default (\"RS256\")). JWKS is a JWKS-CACHE, a JWKS
-   JSON object, or a single key; KEY overrides the lookup. Signature, `exp` and
-   `nbf` are checked by cl-stack-jwt with LEEWAY seconds at NOW (Unix seconds).
-   VERIFY NIL skips the signature and `nbf` (tests only); the other checks run.
-   Signals OIDC-CLAIM-ERROR for a claim, OIDC-ID-TOKEN-ERROR otherwise; a
-   cl-stack-jwt condition behind one is its OAUTH2-ERROR-CAUSE."
+   ALGORITHMS is an allowlist (default (\"RS256\")). JWKS is a JWKS-CACHE (fetched
+   from its URI as needed, HTTP as in FETCH-JWKS), a JWKS document or JWK, or a
+   single key; KEY (a key or a JWK) overrides it. Only keys whose type fits the
+   token's `alg` are used (JWKS-CACHE-SELECT); with no `kid` each fitting key is
+   tried. Signature, `exp` and `nbf` are checked by cl-stack-jwt with LEEWAY
+   seconds at NOW (Unix seconds). VERIFY NIL skips the signature and `nbf` (tests
+   only); the other checks run. Signals OIDC-CLAIM-ERROR for a claim,
+   OIDC-JWKS-ERROR for a JWKS fetch, OIDC-ID-TOKEN-ERROR otherwise; a cl-stack-jwt
+   condition behind one is its OAUTH2-ERROR-CAUSE."
   (let ((issuer (or issuer (and discovery (oidc-issuer discovery))))
         (audience (or audience (and auth (oauth2-client-id auth))))
         (nonce (or nonce (and auth (oauth2-nonce auth)))))
@@ -355,11 +573,11 @@
           (error 'oidc-id-token-error
                  :message (format nil "ID token alg ~S not in allowlist ~S" alg allow)))
         (when verify
-          (let ((key (or key (%jwk-as-key (%jwks-lookup jwks kid :http http)))))
-            (unless key
+          (let ((keys (%verification-keys alg kid key jwks http)))
+            (unless keys
               (error 'oidc-id-token-error
-                     :message (format nil "no verification key for kid ~S" kid)))
-            (setf (values claims header) (%jwt-decode alg key token leeway now))))
+                     :message (format nil "no ~A verification key~@[ for kid ~S~]" alg kid)))
+            (setf (values claims header) (%jwt-decode-any alg keys token leeway now))))
         (%check-id-token-claims claims :issuer (string issuer) :audience audience
                                        :nonce nonce :leeway leeway :now now
                                        :check-times (not verify))
