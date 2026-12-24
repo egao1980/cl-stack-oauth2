@@ -30,7 +30,7 @@
   :in-order-to ((test-op (test-op "cl-stack-oauth2/tests"))))
 
 (defsystem "cl-stack-oauth2/tests"
-  :depends-on ("cl-stack-oauth2" "concurrency-protocol" "crypto-backend-ironclad" "json-backend-jzon" "rove")
+  :depends-on ("cl-stack-oauth2" "concurrency-protocol" "crypto-backend-ironclad" "json-backend-jzon" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
