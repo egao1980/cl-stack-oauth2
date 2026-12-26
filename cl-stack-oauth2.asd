@@ -1,22 +1,22 @@
 (defsystem "cl-stack-oauth2"
-  :version "0.4.0"
+  :version "0.4.1"
   :description "OAuth2 + OIDC token flows for cl-stack-http (scopes, grants, PKCE, discovery, ID tokens)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("cl-stack-http"
+  :depends-on ((:version "cl-stack-http" "0.4.3")
                "http-protocol"
                "alexandria"
                "encoding-protocol"
                (:version "crypto-protocol" "0.11.0")
                "secrets-protocol"
                (:version "concurrency-protocol" "0.1.0")
-               (:version "json-protocol" "0.4.0")
-               (:version "cl-stack-jwt" "0.4.0")
+               (:version "json-protocol" "0.22.0")
+               (:version "cl-stack-jwt" "0.4.1")
                "quri")
   :properties
   (:cl-repo
-   (:ci (:with ("http-backend-async" "event-backend-libuv" "crypto-backend-ironclad" "json-backend-jzon")
-         :load-before-test ("http-backend-async" "event-backend-libuv" "crypto-backend-ironclad" "json-backend-jzon"))))
+   (:ci (:with ("http-backend-async" "event-backend-libuv" "crypto-backend-ironclad")
+         :load-before-test ("http-backend-async" "event-backend-libuv" "crypto-backend-ironclad"))))
   :serial t
   :pathname "src"
   :components ((:file "package")
@@ -30,7 +30,7 @@
   :in-order-to ((test-op (test-op "cl-stack-oauth2/tests"))))
 
 (defsystem "cl-stack-oauth2/tests"
-  :depends-on ("cl-stack-oauth2" "concurrency-protocol" "crypto-backend-ironclad" "json-backend-jzon" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
+  :depends-on ("cl-stack-oauth2" "concurrency-protocol" "crypto-backend-ironclad" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")

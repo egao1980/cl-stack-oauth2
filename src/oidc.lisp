@@ -42,14 +42,7 @@ still holds keys offers the USE-CACHED-KEYS restart."))
   (cond
     ((hash-table-p source) source)
     ((and (listp source) (consp (first source))) source)
-    ((or (stringp source)
-         (and (vectorp source) (not (stringp source))))
-     (cond
-       ((and (find-package :json-protocol)
-             (boundp (find-symbol "*JSON-BACKEND*" :json-protocol))
-             (symbol-value (find-symbol "*JSON-BACKEND*" :json-protocol)))
-        (json-protocol:decode source))
-       (t (http:decode-json source))))
+    ((vectorp source) (json-protocol:decode source))
     (t (error 'oidc-error
               :message (format nil "cannot parse OIDC JSON from ~S" (type-of source))))))
 
