@@ -3,7 +3,7 @@
 OAuth2 + OIDC token flows for [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) —
 analogue of `requests-oauthlib` / Authlib client helpers.
 
-Package: `cl-stack-oauth2` (nick `stack-oauth2`). **OCI: 0.4.0.**
+Package: `cl-stack-oauth2` (nick `stack-oauth2`). **OCI: 0.4.2.**
 
 Implements the cl-stack-http CLOS auth protocol (`prepare-auth` /
 `handle-auth-response`): pass `oauth2-auth` as `:auth` for bearer get → refresh →
@@ -19,7 +19,7 @@ JWT create/verify → [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt)
 (cl-repo:load-system "cl-stack-oauth2" :version "0.4.0")
 ```
 
-OCI: `ghcr.io/egao1980/cl-systems/cl-stack-oauth2:0.4.0`
+OCI: `ghcr.io/egao1980/cl-systems/cl-stack-oauth2:0.4.2`
 
 Requires `cl-stack-http` **≥ 0.1.1** (CLOS auth protocol).
 
@@ -149,6 +149,9 @@ Source-only OCI publish from this repo: `publish-checkout.yml` (version from the
 
 ## Changes
 
+- **0.4.2**: a JWKS is read with buffer-protocol's `read-stream-octets`, which
+  grows with the document (#28); state and nonce go to `constant-time-equal` as
+  strings (#29). No API change.
 - **0.4.0** (2026-12-17): ID tokens verify against a JWKS (#15): JWKs imported
   with crypto-protocol 0.11.0 `jwk-public-key`; keys chosen by `kid`, checked
   against the token's `alg` (`kty` / `crv`, `use`, `key_ops`, `alg`); fetch over

@@ -223,9 +223,7 @@
       (cond
         (stored
          (unless (and (stringp state)
-                      (secrets-protocol:constant-time-equal
-                       (encoding-protocol:encode state)
-                       (encoding-protocol:encode stored)))
+                      (secrets-protocol:constant-time-equal state stored))
            (error 'oauth2-error
                   :message (if state-p
                                "authorization response state does not match"
