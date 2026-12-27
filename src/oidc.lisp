@@ -255,18 +255,6 @@ still holds keys offers the USE-CACHED-KEYS restart."))
                 (and (equalp scheme "http") (%loopback-host-p (quri:uri-host uri))))
       (%jwks-fail "JWKS URI ~S is not https" url))))
 
-(defun %read-capped (stream max)
-  "Octets of STREAM; more than MAX → OIDC-JWKS-ERROR (stops reading there)."
-  (let ((buf (make-array (1+ max) :element-type '(unsigned-byte 8)))
-        (n 0))
-    (loop for end = (read-sequence buf stream :start n)
-          while (> end n)
-          do (setf n end)
-          until (= n (length buf)))
-    (when (> n max)
-      (%jwks-fail "JWKS document is over ~D octets" max))
-    (subseq buf 0 n)))
-
 (defun %jwks-http-get (url max-bytes)
   (handler-case
       (http:with-stream (res :get url)
@@ -274,7 +262,11 @@ still holds keys offers the USE-CACHED-KEYS restart."))
           (error 'oidc-jwks-error
                  :status (response-status res)
                  :message (format nil "JWKS HTTP ~A for ~A" (response-status res) url)))
-        (%read-capped (http:body-stream res) max-bytes))
+        (buffer-protocol:read-stream-octets (http:body-stream res) :max max-bytes))
+    (buffer-protocol:buffer-limit-exceeded (e)
+      (error 'oidc-jwks-error
+             :cause e
+             :message (format nil "JWKS document is over ~D octets" max-bytes)))
     (oidc-error (e) (error e))
     (error (e)
       (error 'oidc-jwks-error :cause e
@@ -516,8 +508,7 @@ still holds keys offers the USE-CACHED-KEYS restart."))
   (when nonce
     (let ((got (%claim claims "nonce")))
       (unless (and (stringp got)
-                   (secrets-protocol:constant-time-equal (encoding-protocol:encode got)
-                                                         (encoding-protocol:encode (string nonce))))
+                   (secrets-protocol:constant-time-equal got (string nonce)))
         (%claim-fail "nonce" "nonce does not match the one sent"))))
   (when check-times
     (let ((exp (%claim claims "exp")))
